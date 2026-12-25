@@ -1,7 +1,22 @@
 package com.dingxin.streak.ui.home
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -30,34 +44,26 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.dingxin.streak.data.model.DayStatus
 import com.dingxin.streak.data.model.Habit
 import com.dingxin.streak.data.model.HabitColor
 import com.dingxin.streak.data.model.HabitUiItem
 import com.dingxin.streak.data.model.VisualDayState
-import com.dingxin.streak.data.model.WeekDayDot
-import com.dingxin.streak.domain.StreakCalculator
 import com.dingxin.streak.ui.DingXinUiState
 import com.dingxin.streak.ui.components.formatEpochDayWithWeekday
 import com.dingxin.streak.ui.components.habitIconVector
-import com.dingxin.streak.ui.components.weekdayShort
 import com.dingxin.streak.ui.theme.BreakCrimson
-import com.dingxin.streak.ui.theme.BreakCrimsonSoft
-import com.dingxin.streak.ui.theme.CardSurface
-import com.dingxin.streak.ui.theme.FillCool
 import com.dingxin.streak.ui.theme.GraceSlate
-import com.dingxin.streak.ui.theme.GraceSlateSoft
+import com.dingxin.streak.ui.theme.CardSurface
 import com.dingxin.streak.ui.theme.HairlineCool
 import com.dingxin.streak.ui.theme.InkMuted
 import com.dingxin.streak.ui.theme.InkObsidian
@@ -65,7 +71,6 @@ import com.dingxin.streak.ui.theme.InkSecondary
 import com.dingxin.streak.ui.theme.SlatePrimary
 import com.dingxin.streak.ui.theme.accentColor
 import com.dingxin.streak.ui.theme.softColor
-import java.time.LocalDate
 
 @Composable
 fun HomeScreen(
@@ -98,22 +103,21 @@ fun HomeScreen(
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = InkObsidian
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = if (uiState.habits.isEmpty()) {
-                            "保持纯粹，从今天开始"
-                        } else {
-                            "今日已守住 ${uiState.todayConfirmedCount} / ${uiState.habits.size}"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = InkSecondary
-                    )
+                    if (uiState.habits.isNotEmpty()) {
+                        val count = uiState.todayRecordedCount
+                        val total = uiState.habits.size
+                        Text(
+                            text = if (count == total) "今日已全部记录 · $total 项" else "今日已记录 $count / $total",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkSecondary
+                        )
+                    }
                 }
-                Surface(
+                if (uiState.habits.isNotEmpty()) Surface(
                     shape = CircleShape,
                     color = CardSurface,
                     border = BorderStroke(0.75.dp, HairlineCool),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     IconButton(onClick = onAddHabit) {
                         Icon(
@@ -127,6 +131,16 @@ fun HomeScreen(
             }
         }
 
+        if (uiState.habits.isNotEmpty()) item {
+            val progress = animateFloatAsState(
+                uiState.todayRecordedCount.toFloat() / uiState.habits.size, tween(160), label = "today"
+            )
+            Spacer(Modifier.fillMaxWidth().height(4.dp).drawBehind {
+                val radius = CornerRadius(size.height / 2)
+                drawRoundRect(HairlineCool, cornerRadius = radius)
+                drawRoundRect(SlatePrimary, size = Size(size.width * progress.value, size.height), cornerRadius = radius)
+            })
+        }
         if (uiState.habits.isEmpty()) {
             item {
                 EmptyCheckInCard(onAddHabit = onAddHabit)
@@ -159,26 +173,26 @@ private fun CheckInCard(
     val accent = habitColor.accentColor()
     val soft = habitColor.softColor()
 
+    val haptic = LocalHapticFeedback.current
     val isTodayHeld = stats.todayStatus == DayStatus.HELD
-    val isTodayGrace = stats.todayVisualState == VisualDayState.GRACE_RELAPSE
-    val isTodayHard = stats.todayVisualState == VisualDayState.HARD_RELAPSE
-    val isTodayRelapse = isTodayGrace || isTodayHard
-
-    val quotaText = when {
-        stats.weeklyRelapsesUsed == 0 -> "本周破戒 0/${StreakCalculator.WEEKLY_GRACE_LIMIT}"
-        stats.weeklyRelapsesUsed == StreakCalculator.WEEKLY_GRACE_LIMIT -> "本周容错已用"
-        else -> "本周破戒 ${stats.weeklyRelapsesUsed}/${StreakCalculator.WEEKLY_GRACE_LIMIT}"
-    }
-    val quotaBg = when {
-        stats.weeklyRelapsesUsed == 0 -> FillCool
-        stats.weeklyRelapsesUsed == StreakCalculator.WEEKLY_GRACE_LIMIT -> GraceSlateSoft
-        else -> BreakCrimsonSoft
-    }
-    val quotaFg = when {
-        stats.weeklyRelapsesUsed == 0 -> InkSecondary
-        stats.weeklyRelapsesUsed == StreakCalculator.WEEKLY_GRACE_LIMIT -> GraceSlate
-        else -> BreakCrimson
-    }
+    val isTodayRelapse = stats.todayStatus == DayStatus.RELAPSE
+    val primaryInteraction = remember { MutableInteractionSource() }
+    val primaryPressed by primaryInteraction.collectIsPressedAsState()
+    val primaryScale by animateFloatAsState(
+        targetValue = if (primaryPressed) 0.97f else 1f,
+        animationSpec = tween(100),
+        label = "primaryScale"
+    )
+    val primaryContainer by animateColorAsState(
+        targetValue = if (isTodayHeld) soft else accent,
+        animationSpec = tween(160),
+        label = "primaryBg"
+    )
+    val primaryContent by animateColorAsState(
+        targetValue = if (isTodayHeld) accent else CardSurface,
+        animationSpec = tween(160),
+        label = "primaryFg"
+    )
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -186,7 +200,7 @@ private fun CheckInCard(
         border = BorderStroke(0.75.dp, HairlineCool),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -215,20 +229,51 @@ private fun CheckInCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (habit.subtitle.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(1.dp))
-                        Text(
-                            text = habit.subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    val status = when (stats.todayVisualState) {
+                        VisualDayState.CONFIRMED_HELD -> if (habit.subtitle.isBlank()) "今日已守住" else "今日已守住 · ${habit.subtitle}"
+                        VisualDayState.GRACE_RELAPSE -> "已用本周容错"
+                        VisualDayState.HARD_RELAPSE -> "今日破戒 · 连续中断"
+                        else -> habit.subtitle.ifBlank { "今日待确认" }
                     }
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when (stats.todayVisualState) {
+                            VisualDayState.GRACE_RELAPSE -> GraceSlate
+                            VisualDayState.HARD_RELAPSE -> BreakCrimson
+                            VisualDayState.CONFIRMED_HELD -> accent
+                            else -> InkSecondary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = "${stats.currentStreakDays}",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = when (stats.todayVisualState) {
+                            VisualDayState.HARD_RELAPSE -> BreakCrimson
+                            VisualDayState.GRACE_RELAPSE -> GraceSlate
+                            else -> InkObsidian
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = "天",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = InkMuted,
+                        modifier = Modifier.padding(bottom = 3.dp)
+                    )
                 }
                 IconButton(
                     onClick = onEdit,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
@@ -239,79 +284,38 @@ private fun CheckInCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Streak hero + weekly grace tag
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = "${stats.currentStreakDays}",
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 40.sp,
-                            lineHeight = 40.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = if (isTodayHard) BreakCrimson else InkObsidian
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "天",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = InkSecondary,
-                        modifier = Modifier.padding(bottom = 5.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = quotaBg,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                ) {
-                    Text(
-                        text = quotaText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = quotaFg,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Current calendar week Mon-Sun strip
-            CurrentWeekStrip(
-                days = stats.currentWeekDays,
-                accent = accent,
-                soft = soft
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Pure 2-button check-in actions
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = onToggleTodayHeld,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleTodayHeld()
+                    },
+                    interactionSource = primaryInteraction,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isTodayHeld) soft else accent,
-                        contentColor = if (isTodayHeld) accent else CardSurface
+                        containerColor = primaryContainer,
+                        contentColor = primaryContent
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
-                        .weight(1.35f)
-                        .height(42.dp)
+                        .weight(1f)
+                        .graphicsLayer {
+                            scaleX = primaryScale
+                            scaleY = primaryScale
+                        }
+                        .semantics {
+                            stateDescription = when {
+                                isTodayHeld -> "已守住，点按可撤销"
+                                isTodayRelapse -> "已记录破戒"
+                                else -> "待确认"
+                            }
+                        }
+                        .height(48.dp)
                 ) {
                     if (isTodayHeld) {
                         Icon(
@@ -322,159 +326,18 @@ private fun CheckInCard(
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(text = "已守住", style = MaterialTheme.typography.labelLarge)
                     } else {
-                        Text(text = "今日守住", style = MaterialTheme.typography.labelLarge)
+                        Text(text = if (isTodayRelapse) "改为守住" else "今日守住", style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
-                if (isTodayRelapse) {
-                    OutlinedButton(
-                        onClick = onUndoTodayRelapse,
-                        border = BorderStroke(0.75.dp, HairlineCool),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = InkSecondary
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Undo,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "撤销破戒", style = MaterialTheme.typography.labelLarge)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onOpenRelapse,
-                        border = BorderStroke(0.75.dp, HairlineCool),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = InkSecondary
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Text(text = "破戒", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CurrentWeekStrip(
-    days: List<WeekDayDot>,
-    accent: Color,
-    soft: Color
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(FillCool.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        days.forEach { dot ->
-            val date = LocalDate.ofEpochDay(dot.epochDay)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = if (dot.isToday) "今" else weekdayShort(date.dayOfWeek),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (dot.isToday) FontWeight.SemiBold else FontWeight.Normal
-                    ),
-                    color = if (dot.isToday) InkObsidian else InkMuted
-                )
-                Box(
-                    modifier = Modifier.size(20.dp),
-                    contentAlignment = Alignment.Center
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (isTodayRelapse) onUndoTodayRelapse() else onOpenRelapse()
+                    },
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    when (dot.state) {
-                        VisualDayState.CONFIRMED_HELD -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .background(accent, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            }
-                        }
-                        VisualDayState.AUTO_HELD -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .background(soft, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .background(accent, CircleShape)
-                                )
-                            }
-                        }
-                        VisualDayState.GRACE_RELAPSE -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .background(GraceSlateSoft, CircleShape)
-                                    .border(1.dp, GraceSlate.copy(alpha = 0.6f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .height(2.dp)
-                                        .background(GraceSlate, CircleShape)
-                                )
-                            }
-                        }
-                        VisualDayState.HARD_RELAPSE -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .background(BreakCrimsonSoft, CircleShape)
-                                    .border(1.dp, BreakCrimson.copy(alpha = 0.55f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .background(BreakCrimson, CircleShape)
-                                )
-                            }
-                        }
-                        VisualDayState.TODAY_PENDING -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .border(1.4.dp, accent.copy(alpha = 0.8f), CircleShape)
-                            )
-                        }
-                        VisualDayState.BEFORE_START, VisualDayState.FUTURE -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .background(HairlineCool, CircleShape)
-                            )
-                        }
-                    }
+                    Text(if (isTodayRelapse) "撤销破戒" else "记录破戒", color = InkSecondary)
                 }
             }
         }
@@ -497,12 +360,6 @@ private fun EmptyCheckInCard(onAddHabit: () -> Unit) {
                 text = "暂无打卡项目",
                 style = MaterialTheme.typography.titleMedium,
                 color = InkObsidian
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "添加一个想守住的习惯，每周留有 1 次容错。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary
             )
             Spacer(modifier = Modifier.height(20.dp))
             Button(

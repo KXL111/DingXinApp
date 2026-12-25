@@ -1,5 +1,15 @@
 package com.dingxin.streak.ui.calendar
 
+import com.dingxin.streak.ui.components.FocusSheet
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +26,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,25 +38,27 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import java.time.LocalDate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,15 +97,44 @@ fun CalendarScreen(
     uiState: DingXinUiState,
     onSelectHabit: (Long) -> Unit,
     onShiftMonth: (Long) -> Unit,
+    onResetMonth: () -> Unit,
     onSetDayStatus: (habitId: Long, epochDay: Long, status: DayStatus, note: String) -> Unit,
     onOpenRelapseForDay: (Habit, Long, String) -> Unit,
     onClearDayRecord: (habitId: Long, epochDay: Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val selectedItem = uiState.habits.firstOrNull { it.habit.id == uiState.selectedRecordHabitId }
         ?: uiState.habits.firstOrNull()
 
+    var showStats by remember(selectedItem?.habit?.id) { mutableStateOf(false) }
     var inspectingCell by remember { mutableStateOf<CalendarDayCell?>(null) }
+    val statsArrowRot by animateFloatAsState(if (showStats) 180f else 0f, tween(160), label = "statsArrow")
+    val maxMonth = remember(uiState.todayEpochDay) {
+        YearMonth.from(LocalDate.ofEpochDay(uiState.todayEpochDay))
+    }
+
+    val activeHabit = selectedItem?.habit
+    val activeRecords = activeHabit?.let { uiState.recordsByHabit[it.id] }.orEmpty()
+    val monthGrid = remember(
+        activeHabit?.id,
+        activeHabit?.startEpochDay,
+        activeRecords,
+        uiState.selectedMonth,
+        uiState.todayEpochDay
+    ) {
+        activeHabit?.let {
+            StreakCalculator.buildMonthGrid(
+                habit = it,
+                recordsByDay = activeRecords,
+                yearMonth = uiState.selectedMonth,
+                todayEpochDay = uiState.todayEpochDay
+            )
+        }
+    }
+    val monthRecords = remember(monthGrid, activeRecords) {
+        monthGrid?.cells?.asReversed()?.mapNotNull { activeRecords[it.epochDay] }.orEmpty()
+    }
 
     LazyColumn(
         modifier = modifier
@@ -103,18 +144,27 @@ fun CalendarScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(bottom = 2.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "记录",
+                    text = if (uiState.habits.size == 1) "记录 · ${selectedItem?.habit?.name.orEmpty()}" else "记录",
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = InkObsidian
                 )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "每周允许 1 次容错破戒，第 2 次中断连续",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkSecondary
-                )
+                if (selectedItem != null) {
+                    TextButton(onClick = { showStats = !showStats }) {
+                        Text(if (showStats) "收起统计" else "统计", color = SlatePrimary)
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = SlatePrimary,
+                            modifier = Modifier.size(16.dp).rotate(statsArrowRot)
+                        )
+                    }
+                }
             }
         }
 
@@ -144,8 +194,7 @@ fun CalendarScreen(
         val accent = habitColor.accentColor()
         val soft = habitColor.softColor()
 
-        // Habit selector chips
-        item {
+        if (uiState.habits.size > 1) item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,7 +211,12 @@ fun CalendarScreen(
                             0.75.dp,
                             if (active) hc.accentColor().copy(alpha = 0.5f) else HairlineCool
                         ),
-                        modifier = Modifier.clickable { onSelectHabit(hItem.habit.id) }
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                if (!active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectHabit(hItem.habit.id)
+                            }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -186,58 +240,68 @@ fun CalendarScreen(
             }
         }
 
-        // 4-column summary stats
         item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = CardSurface,
-                border = BorderStroke(0.75.dp, HairlineCool),
-                modifier = Modifier.fillMaxWidth()
+            AnimatedVisibility(
+                visible = showStats,
+                enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 15.dp, horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = CardSurface,
+                    border = BorderStroke(0.75.dp, HairlineCool),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    StatColumn("当前连续", "${stats.currentStreakDays}", "天", accent)
-                    StatColumn("历史最长", "${stats.bestStreakDays}", "天", InkObsidian)
-                    StatColumn("累计守住", "${stats.totalCleanDays}", "天", InkObsidian)
-                    StatColumn("累计破戒", "${stats.totalRelapses}", "次", if (stats.totalRelapses > 0) BreakCrimson else InkSecondary)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 15.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        StatColumn("当前连续", "${stats.currentStreakDays}", "天", accent)
+                        StatColumn("历史最长", "${stats.bestStreakDays}", "天", InkObsidian)
+                        StatColumn("累计守住", "${stats.totalCleanDays}", "天", InkObsidian)
+                        StatColumn("累计破戒", "${stats.totalRelapses}", "次", if (stats.totalRelapses > 0) BreakCrimson else InkSecondary)
+                    }
                 }
             }
         }
 
         // Calendar grid
-        val hRecords = uiState.recordsByHabit[habit.id].orEmpty()
-        val monthGrid = StreakCalculator.buildMonthGrid(
-            habit = habit,
-            recordsByDay = hRecords,
-            yearMonth = uiState.selectedMonth,
-            todayEpochDay = uiState.todayEpochDay
-        )
+        val grid = monthGrid ?: return@LazyColumn
 
         item {
             MonthCalendarCard(
                 yearMonth = uiState.selectedMonth,
-                leadingBlanks = monthGrid.leadingBlanks,
-                cells = monthGrid.cells,
+                maxMonth = maxMonth,
+                leadingBlanks = grid.leadingBlanks,
+                cells = grid.cells,
                 accent = accent,
                 soft = soft,
-                onPrevMonth = { onShiftMonth(-1) },
-                onNextMonth = { onShiftMonth(1) },
+                onPrevMonth = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onShiftMonth(-1)
+                },
+                onNextMonth = {
+                    if (uiState.selectedMonth < maxMonth) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShiftMonth(1)
+                    }
+                },
+                onResetMonth = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onResetMonth()
+                },
                 onTapDay = { cell ->
-                    if (cell.isEditable) inspectingCell = cell
+                    if (cell.isEditable) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        inspectingCell = cell
+                    }
                 }
             )
         }
 
         // Monthly records
-        val monthStart = uiState.selectedMonth.atDay(1).toEpochDay()
-        val monthEnd = uiState.selectedMonth.atEndOfMonth().toEpochDay()
-        val monthRecords = hRecords.values
-            .filter { it.epochDay in monthStart..monthEnd }
-            .sortedByDescending { it.epochDay }
 
         item {
             Surface(
@@ -248,30 +312,44 @@ fun CalendarScreen(
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = "本月记录",
+                        text = "本月记录 · ${monthRecords.size} 条",
                         style = MaterialTheme.typography.titleMedium,
                         color = InkObsidian
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     if (monthRecords.isEmpty()) {
                         Text(
-                            text = "暂无手动记录。未破戒的过往日期自动计入守住。",
+                            text = "暂无记录，点选日历中的日期即可补记。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = InkMuted
                         )
                     } else {
                         monthRecords.forEachIndexed { idx, record ->
                             val visualState = stats.classifiedStates[record.epochDay]
+                            val cell = monthGrid.cells.firstOrNull { it.epochDay == record.epochDay }
+                            val editable = cell?.isEditable == true
                             MonthRecordRow(
                                 record = record,
                                 visualState = visualState,
+                                showChevron = editable,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .then(
+                                        if (editable && cell != null) {
+                                            Modifier.clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                inspectingCell = cell
+                                            }
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 6.dp),
                                 accent = accent
                             )
                             if (idx < monthRecords.lastIndex) {
                                 HorizontalDivider(
                                     color = HairlineCool,
                                     thickness = 0.75.dp,
-                                    modifier = Modifier.padding(vertical = 10.dp)
+                                    modifier = Modifier.padding(vertical = 2.dp)
                                 )
                             }
                         }
@@ -343,17 +421,18 @@ private fun StatColumn(
 @Composable
 private fun MonthCalendarCard(
     yearMonth: YearMonth,
+    maxMonth: YearMonth,
     leadingBlanks: Int,
     cells: List<CalendarDayCell>,
     accent: Color,
     soft: Color,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onResetMonth: () -> Unit,
     onTapDay: (CalendarDayCell) -> Unit
 ) {
     val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
-    val totalSlots = leadingBlanks + cells.size
-    val rowCount = (totalSlots + 6) / 7
+    val canGoNext = yearMonth < maxMonth
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -374,16 +453,38 @@ private fun MonthCalendarCard(
                         tint = InkObsidian
                     )
                 }
-                Text(
-                    text = "${yearMonth.year}年${yearMonth.monthValue}月",
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    color = InkObsidian
-                )
-                IconButton(onClick = onNextMonth) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${yearMonth.year}年${yearMonth.monthValue}月",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        color = InkObsidian
+                    )
+                    if (yearMonth != maxMonth) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = FillCool,
+                            border = BorderStroke(0.75.dp, HairlineCool),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onResetMonth)
+                        ) {
+                            Text(
+                                text = "本月",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlatePrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = onNextMonth, enabled = canGoNext) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = "下月",
-                        tint = InkObsidian
+                        tint = if (canGoNext) InkObsidian else InkMuted.copy(alpha = 0.35f)
                     )
                 }
             }
@@ -404,26 +505,34 @@ private fun MonthCalendarCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                for (row in 0 until rowCount) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        for (col in 0 until 7) {
-                            val slotIndex = row * 7 + col
-                            val cellIndex = slotIndex - leadingBlanks
-                            if (cellIndex !in cells.indices) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            } else {
-                                val cell = cells[cellIndex]
-                                CalendarDayItem(
-                                    cell = cell,
-                                    accent = accent,
-                                    soft = soft,
-                                    onClick = { onTapDay(cell) },
-                                    modifier = Modifier.weight(1f)
-                                )
+            AnimatedContent(
+                targetState = Triple(yearMonth, leadingBlanks, cells),
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
+                label = "calendarMonth"
+            ) { (_, blanks, monthCells) ->
+                val totalSlots = blanks + monthCells.size
+                val rowCount = (totalSlots + 6) / 7
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (row in 0 until rowCount) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            for (col in 0 until 7) {
+                                val slotIndex = row * 7 + col
+                                val cellIndex = slotIndex - blanks
+                                if (cellIndex !in monthCells.indices) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                } else {
+                                    val cell = monthCells[cellIndex]
+                                    CalendarDayItem(
+                                        cell = cell,
+                                        accent = accent,
+                                        soft = soft,
+                                        onClick = { onTapDay(cell) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -470,7 +579,7 @@ private fun CalendarDayItem(
         VisualDayState.GRACE_RELAPSE -> GraceSlate
         VisualDayState.HARD_RELAPSE -> BreakCrimson
         VisualDayState.TODAY_PENDING -> InkObsidian
-        VisualDayState.BEFORE_START, VisualDayState.FUTURE -> InkMuted.copy(alpha = 0.4f)
+        VisualDayState.BEFORE_START, VisualDayState.FUTURE -> InkMuted.copy(alpha = 0.76f)
     }
     val borderColor = when {
         cell.isToday && cell.state != VisualDayState.CONFIRMED_HELD -> accent
@@ -541,7 +650,9 @@ private fun LegendItem(
 private fun MonthRecordRow(
     record: DayRecord,
     visualState: VisualDayState?,
-    accent: Color
+    accent: Color,
+    showChevron: Boolean,
+    modifier: Modifier
 ) {
     val icon = when (visualState) {
         VisualDayState.GRACE_RELAPSE -> Icons.Rounded.RemoveCircleOutline
@@ -560,16 +671,14 @@ private fun MonthRecordRow(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
+        modifier = modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(17.dp)
+            modifier = Modifier.size(17.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -592,10 +701,18 @@ private fun MonthRecordRow(
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = InkMuted
         )
+        if (showChevron) {
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = InkMuted,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DayDetailSheet(
     habit: Habit,
@@ -605,7 +722,6 @@ private fun DayDetailSheet(
     onMarkRelapse: () -> Unit,
     onResetAuto: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val stateLabel = when (cell.state) {
         VisualDayState.CONFIRMED_HELD -> "已确认守住"
         VisualDayState.AUTO_HELD -> "自动计为守住"
@@ -615,15 +731,11 @@ private fun DayDetailSheet(
         VisualDayState.BEFORE_START, VisualDayState.FUTURE -> "未在统计范围内"
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = CardSurface
-    ) {
+    FocusSheet(onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {

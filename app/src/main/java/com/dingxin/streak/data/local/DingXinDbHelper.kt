@@ -126,11 +126,12 @@ class DingXinDbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         return result
     }
 
-    fun getAllDayRecords(): List<DayRecord> {
+    fun getDayRecords(habitId: Long? = null): List<DayRecord> {
         val result = ArrayList<DayRecord>()
+        val filter = if (habitId == null) "" else " WHERE habit_id = ?"
         readableDatabase.rawQuery(
-            "SELECT habit_id, epoch_day, status, note, updated_at_millis FROM $TABLE_DAY_RECORDS ORDER BY epoch_day DESC",
-            null
+            "SELECT habit_id, epoch_day, status, note, updated_at_millis FROM $TABLE_DAY_RECORDS$filter ORDER BY epoch_day DESC",
+            habitId?.let { arrayOf(it.toString()) }
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result.add(
@@ -160,12 +161,7 @@ class DingXinDbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             put("note", note.trim())
             put("updated_at_millis", System.currentTimeMillis())
         }
-        writableDatabase.insertWithOnConflict(
-            TABLE_DAY_RECORDS,
-            null,
-            values,
-            SQLiteDatabase.CONFLICT_REPLACE
-        )
+        writableDatabase.replaceOrThrow(TABLE_DAY_RECORDS, null, values)
     }
 
     fun deleteDayRecord(habitId: Long, epochDay: Long) {
@@ -198,7 +194,7 @@ class DingXinDbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             put("created_at_millis", System.currentTimeMillis())
             put("sort_order", nextSortOrder)
         }
-        return writableDatabase.insert(TABLE_HABITS, null, values)
+        return writableDatabase.insertOrThrow(TABLE_HABITS, null, values)
     }
 
     fun updateHabit(

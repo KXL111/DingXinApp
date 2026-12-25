@@ -1,6 +1,14 @@
 package com.dingxin.streak.ui
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.AndroidViewModel
 import com.dingxin.streak.data.local.DingXinDbHelper
 import com.dingxin.streak.data.model.DayRecord
@@ -13,16 +21,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
 import java.time.YearMonth
 
+data class SnackbarNotice(val id: Long, val message: String)
+
 data class DingXinUiState(
+    val isLoading: Boolean = true,
     val todayEpochDay: Long = LocalDate.now().toEpochDay(),
     val habits: List<HabitUiItem> = emptyList(),
     val recordsByHabit: Map<Long, Map<Long, DayRecord>> = emptyMap(),
     val selectedRecordHabitId: Long? = null,
     val selectedMonth: YearMonth = YearMonth.now(),
-    val snackbarMessage: String? = null
+    val snackbar: SnackbarNotice? = null
 ) {
-    val todayConfirmedCount: Int
-        get() = habits.count { it.stats.todayStatus == DayStatus.HELD }
+    val todayRecordedCount: Int
+        get() = habits.count { it.stats.todayStatus != null }
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -32,24 +43,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(DingXinUiState())
     val uiState: StateFlow<DingXinUiState> = _uiState.asStateFlow()
 
+    // 按点击顺序执行写入与回读，连续点击也基于上一笔提交后的状态。
+    private val operations = Mutex()
+    private var nextNoticeId = 0L
+
+    private fun notice(message: String?): SnackbarNotice? =
+        message?.let { SnackbarNotice(++nextNoticeId, it) }
+
+    private fun runDb(action: () -> Unit) {
+        viewModelScope.launch {
+            operations.withLock {
+                try {
+                    withContext(Dispatchers.IO) { action() }
+                } catch (error: SQLiteException) {
+                    _uiState.update { it.copy(isLoading = false, snackbar = notice("本地数据读写失败，请重试")) }
+                }
+            }
+        }
+    }
+
     init {
-        reload()
+        runDb { reload() }
     }
 
     fun refreshDateIfNeeded() {
         val nowDay = LocalDate.now().toEpochDay()
         if (nowDay != _uiState.value.todayEpochDay) {
-            reload(todayEpochDay = nowDay)
+            runDb { reload(todayEpochDay = nowDay) }
         }
     }
 
     private fun reload(
         todayEpochDay: Long = LocalDate.now().toEpochDay(),
-        preferredRecordHabitId: Long? = _uiState.value.selectedRecordHabitId,
-        snackbarMessage: String? = _uiState.value.snackbarMessage
+        preferredRecordHabitId: Long? = null,
+        snackbarMessage: String? = null
     ) {
         val rawHabits = db.getAllHabits()
-        val allRecords = db.getAllDayRecords()
+        val allRecords = db.getDayRecords()
 
         val recordsByHabit = allRecords.groupBy { it.habitId }
             .mapValues { (_, list) -> list.associateBy { it.epochDay } }
@@ -64,19 +94,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             HabitUiItem(habit = habit, stats = stats)
         }
 
-        val resolvedSelectedId = when {
-            preferredRecordHabitId != null && uiItems.any { it.habit.id == preferredRecordHabitId } ->
-                preferredRecordHabitId
-            else -> uiItems.firstOrNull()?.habit?.id
+        _uiState.update { state ->
+            val selected = preferredRecordHabitId ?: state.selectedRecordHabitId
+            state.copy(
+                isLoading = false,
+                todayEpochDay = todayEpochDay,
+                habits = uiItems,
+                recordsByHabit = recordsByHabit,
+                selectedRecordHabitId = selected?.takeIf { id -> uiItems.any { it.habit.id == id } }
+                    ?: uiItems.firstOrNull()?.habit?.id,
+                snackbar = notice(snackbarMessage) ?: state.snackbar
+            )
         }
+    }
 
-        _uiState.value = _uiState.value.copy(
-            todayEpochDay = todayEpochDay,
-            habits = uiItems,
-            recordsByHabit = recordsByHabit,
-            selectedRecordHabitId = resolvedSelectedId,
-            snackbarMessage = snackbarMessage
-        )
+    private fun refreshHabit(id: Long, message: String) {
+        val state = _uiState.value
+        val habit = state.habits.firstOrNull { it.habit.id == id }?.habit
+        val today = LocalDate.now().toEpochDay()
+        if (habit == null || today != state.todayEpochDay) {
+            reload(today, snackbarMessage = message)
+            return
+        }
+        val records = db.getDayRecords(id).associateBy { it.epochDay }
+        val item = HabitUiItem(habit, StreakCalculator.calculateStats(habit, records, today))
+        _uiState.update { current ->
+            current.copy(
+                recordsByHabit = current.recordsByHabit + (id to records),
+                habits = current.habits.map { if (it.habit.id == id) item else it },
+                snackbar = notice(message)
+            )
+        }
     }
 
     fun willRelapseBreakStreak(habitId: Long, epochDay: Long): Boolean {
@@ -90,34 +138,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun toggleTodayHeld(habitId: Long) {
+    fun toggleTodayHeld(habitId: Long) = runDb {
         val today = LocalDate.now().toEpochDay()
         val current = _uiState.value.recordsByHabit[habitId]?.get(today)
         if (current?.status == DayStatus.HELD) {
             db.deleteDayRecord(habitId, today)
-            reload(todayEpochDay = today, snackbarMessage = "已取消今日确认")
+            refreshHabit(habitId, "已取消今日确认")
         } else {
             db.upsertDayRecord(habitId, today, DayStatus.HELD, "")
-            reload(todayEpochDay = today, snackbarMessage = "今日已守住")
+            refreshHabit(habitId, "今日已守住")
         }
     }
 
-    fun recordRelapse(habitId: Long, epochDay: Long, note: String) {
+    fun recordRelapse(habitId: Long, epochDay: Long, note: String) = runDb {
         val breaks = willRelapseBreakStreak(habitId, epochDay)
         db.upsertDayRecord(habitId, epochDay, DayStatus.RELAPSE, note)
         val msg = if (breaks) "本周额度已用完，连续已重置" else "已使用本周容错，连续保留"
-        reload(snackbarMessage = msg)
+        refreshHabit(habitId, msg)
     }
 
-    fun setDayStatus(habitId: Long, epochDay: Long, status: DayStatus, note: String = "") {
+    fun setDayStatus(habitId: Long, epochDay: Long, status: DayStatus, note: String = "") = runDb {
         db.upsertDayRecord(habitId, epochDay, status, note)
         val msg = if (status == DayStatus.HELD) "已标记守住" else "已记录破戒"
-        reload(snackbarMessage = msg)
+        refreshHabit(habitId, msg)
     }
 
-    fun clearDayRecord(habitId: Long, epochDay: Long) {
+    fun clearDayRecord(habitId: Long, epochDay: Long) = runDb {
         db.deleteDayRecord(habitId, epochDay)
-        reload(snackbarMessage = "已恢复自动计算")
+        refreshHabit(habitId, "已恢复自动计算")
     }
 
     fun saveHabit(
@@ -127,9 +175,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         iconKey: String,
         colorKey: String,
         startEpochDay: Long
-    ) {
+    ) = runDb {
         val trimmedName = name.trim()
-        if (trimmedName.isEmpty()) return
+        if (trimmedName.isEmpty()) return@runDb
         val clampedStart = startEpochDay.coerceAtMost(LocalDate.now().toEpochDay())
         if (editingId == null) {
             val newId = db.insertHabit(
@@ -159,24 +207,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteHabit(habitId: Long) {
+    fun deleteHabit(habitId: Long) = runDb {
         db.deleteHabit(habitId)
-        val nextId = if (_uiState.value.selectedRecordHabitId == habitId) null
-        else _uiState.value.selectedRecordHabitId
-        reload(preferredRecordHabitId = nextId, snackbarMessage = "已删除")
+        reload(snackbarMessage = "已删除")
     }
 
     fun selectRecordHabit(habitId: Long) {
-        _uiState.value = _uiState.value.copy(selectedRecordHabitId = habitId)
+        _uiState.update { it.copy(selectedRecordHabitId = habitId) }
     }
 
     fun shiftCalendarMonth(deltaMonths: Long) {
-        _uiState.value = _uiState.value.copy(
-            selectedMonth = _uiState.value.selectedMonth.plusMonths(deltaMonths)
-        )
+        _uiState.update { it.copy(selectedMonth = it.selectedMonth.plusMonths(deltaMonths)) }
     }
 
-    fun clearSnackbar() {
-        _uiState.value = _uiState.value.copy(snackbarMessage = null)
+    fun resetCalendarToCurrentMonth() {
+        _uiState.update {
+            it.copy(selectedMonth = YearMonth.from(LocalDate.ofEpochDay(it.todayEpochDay)))
+        }
+    }
+
+    fun clearSnackbar(id: Long) {
+        _uiState.update { if (it.snackbar?.id == id) it.copy(snackbar = null) else it }
     }
 }

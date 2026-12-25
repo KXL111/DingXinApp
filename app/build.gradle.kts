@@ -1,6 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -20,13 +27,42 @@ android {
         }
     }
 
+    signingConfigs {
+        val storeFilePath = localProps.getProperty("RELEASE_STORE_FILE")
+        val storePasswordVal = localProps.getProperty("RELEASE_STORE_PASSWORD")
+        val keyAliasVal = localProps.getProperty("RELEASE_KEY_ALIAS")
+        val keyPasswordVal = localProps.getProperty("RELEASE_KEY_PASSWORD")
+        if (!storeFilePath.isNullOrBlank() &&
+            !storePasswordVal.isNullOrBlank() &&
+            !keyAliasVal.isNullOrBlank() &&
+            !keyPasswordVal.isNullOrBlank() &&
+            file(storeFilePath).exists()
+        ) {
+            create("release") {
+                storeFile = file(storeFilePath)
+                storePassword = storePasswordVal
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+
+        // 本机流畅度测试包，沿用调试签名以支持覆盖安装，同时启用 R8 瘦身与优化。
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
 
@@ -37,6 +73,7 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += listOf("-P", "plugin:androidx.compose.compiler.plugins.kotlin:strongSkipping=true")
     }
 
     buildFeatures {

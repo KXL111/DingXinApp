@@ -1,6 +1,5 @@
 package com.dingxin.streak.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,12 +22,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,8 +57,11 @@ enum class AppTab(val label: String, val icon: ImageVector) {
 fun FloatingBottomBar(
     selectedTab: AppTab,
     onSelect: (AppTab) -> Unit,
+    continuousPosition: () -> Float,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val gap = 4.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -63,30 +76,39 @@ fun FloatingBottomBar(
             border = BorderStroke(0.75.dp, HairlineCool)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                    .drawBehind {
+                        val width = (size.width - gap.toPx()) / 2f
+                        val position = continuousPosition().coerceIn(0f, 1f)
+                        val fraction = if (layoutDirection == LayoutDirection.Rtl) 1f - position else position
+                        drawRoundRect(
+                            color = SlateSoft,
+                            topLeft = Offset((width + gap.toPx()) * fraction, 0f),
+                            size = Size(width, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f)
+                        )
+                    },
+                horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppTab.entries.forEach { tab ->
                     val active = tab == selectedTab
-                    val bg by animateColorAsState(
-                        targetValue = if (active) SlateSoft else Color.Transparent,
-                        label = "tab_bg"
-                    )
-                    val fg by animateColorAsState(
-                        targetValue = if (active) SlatePrimary else InkSecondary,
-                        label = "tab_fg"
-                    )
+                    val proximity = (1f - abs(continuousPosition() - tab.ordinal)).coerceIn(0f, 1f)
+                    val fg = lerp(InkSecondary, SlatePrimary, proximity)
                     Surface(
-                        color = bg,
+                        color = Color.Transparent,
                         shape = CircleShape,
                         modifier = Modifier
                             .height(42.dp)
                             .clip(CircleShape)
+                            .semantics { selected = active }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onSelect(tab) }
+                            ) {
+                                if (!active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(tab)
+                            }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 24.dp),
@@ -97,7 +119,12 @@ fun FloatingBottomBar(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
                                 tint = fg,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(18.dp).graphicsLayer {
+                                    val proximity = (1f - abs(continuousPosition() - tab.ordinal)).coerceIn(0f, 1f)
+                                    scaleX = 0.95f + proximity * 0.12f
+                                    scaleY = scaleX
+                                    translationY = -1.dp.toPx() * proximity
+                                }
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(

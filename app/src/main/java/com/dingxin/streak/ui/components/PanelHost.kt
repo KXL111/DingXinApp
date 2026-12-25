@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.dingxin.streak.ui.theme.HairlineCool
 
 // 面板与页面共用 Activity 窗口。表单状态仍归调用方，外层只负责遮罩和手势。
 private class Panel(
@@ -124,7 +125,7 @@ private fun BoxScope.PanelOverlay(panel: Panel, gripColor: Color, scrim: Color) 
                 onDragStopped = { velocity -> drag.finish(velocity) }
             ),
         color = Color.White,
-        border = BorderStroke(0.75.dp, Color(0xFFE1E7EE)),
+        border = BorderStroke(0.75.dp, HairlineCool),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(Modifier.navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -59,6 +59,7 @@ import com.dingxin.streak.ui.home.HomeScreen
 import com.dingxin.streak.ui.theme.BgFrost
 import com.dingxin.streak.ui.theme.CardSurface
 import com.dingxin.streak.ui.theme.DingXinTheme
+import com.dingxin.streak.ui.theme.InkObsidian
 import com.dingxin.streak.ui.theme.SlatePrimary
 
 private data class RelapseTarget(
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity() {
             DingXinTheme {
                 PanelHost(
                     gripColor = SlatePrimary.copy(alpha = 0.36f),
-                    scrim = SlatePrimary.copy(alpha = 0.25f)
+                    scrim = InkObsidian.copy(alpha = 0.22f)
                 ) { DingXinAppRoot() }
             }
         }
@@ -190,7 +191,7 @@ private fun DingXinAppRoot(viewModel: MainViewModel = viewModel()) {
             Snackbar(
                 snackbarData = data,
                 shape = RoundedCornerShape(10.dp),
-                containerColor = SlatePrimary,
+                containerColor = InkObsidian,
                 contentColor = CardSurface
             )
         }

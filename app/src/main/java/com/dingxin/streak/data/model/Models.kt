@@ -6,11 +6,11 @@ enum class HabitColor(
     val accentHex: Long,
     val softHex: Long
 ) {
-    GLACIER("glacier", "冰青", 0xFF335C67, 0xFFE7EFF1),
-    SLATE("slate", "墨岩", 0xFF1E293B, 0xFFE9EEF4),
-    MIST("mist", "雾蓝", 0xFF3F5675, 0xFFE9EEF6),
-    PINE("pine", "寒松", 0xFF2D534B, 0xFFE6EFED),
-    ASH("ash", "烟灰", 0xFF4A5568, 0xFFECEFF3);
+    GLACIER("glacier", "冰青", 0xFF216673, 0xFFDEF0F2),
+    SLATE("slate", "墨岩", 0xFF2C395A, 0xFFE4E9F5),
+    MIST("mist", "雾蓝", 0xFF405E90, 0xFFE3EDFC),
+    PINE("pine", "寒松", 0xFF306252, 0xFFE0F0E7),
+    ASH("ash", "烟灰", 0xFF525966, 0xFFEAECF0);
 
     companion object {
         fun fromKey(key: String): HabitColor = when (key) {

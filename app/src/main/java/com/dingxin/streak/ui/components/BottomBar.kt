@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,8 +70,8 @@ fun FloatingBottomBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = CardSurface.copy(alpha = 0.96f),
-            shadowElevation = 4.dp,
+            color = CardSurface,
+            shadowElevation = 1.dp,
             border = BorderStroke(0.75.dp, HairlineCool)
         ) {
             Row(
@@ -93,13 +92,12 @@ fun FloatingBottomBar(
             ) {
                 AppTab.entries.forEach { tab ->
                     val active = tab == selectedTab
-                    val proximity = (1f - abs(continuousPosition() - tab.ordinal)).coerceIn(0f, 1f)
-                    val fg = lerp(InkSecondary, SlatePrimary, proximity)
+                    val fg = if (active) SlatePrimary else InkSecondary
                     Surface(
                         color = Color.Transparent,
                         shape = CircleShape,
                         modifier = Modifier
-                            .height(42.dp)
+                            .height(48.dp)
                             .clip(CircleShape)
                             .semantics { selected = active }
                             .clickable(
@@ -111,7 +109,7 @@ fun FloatingBottomBar(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 24.dp),
+                            modifier = Modifier.padding(horizontal = 28.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -119,7 +117,7 @@ fun FloatingBottomBar(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
                                 tint = fg,
-                                modifier = Modifier.size(18.dp).graphicsLayer {
+                                modifier = Modifier.size(20.dp).graphicsLayer {
                                     val proximity = (1f - abs(continuousPosition() - tab.ordinal)).coerceIn(0f, 1f)
                                     scaleX = 0.95f + proximity * 0.12f
                                     scaleY = scaleX

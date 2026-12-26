@@ -94,10 +94,10 @@ private fun BoxScope.PanelOverlay(panel: Panel, gripColor: Color, scrim: Color) 
     BackHandler { close() }
     LaunchedEffect(closing) {
         if (closing) {
-            progress.animateTo(0f, tween(125))
+            progress.animateTo(0f, tween(115))
             panel.dismiss()
         } else {
-            progress.animateTo(1f, tween(185, easing = LinearOutSlowInEasing))
+            progress.animateTo(1f, tween(160, easing = LinearOutSlowInEasing))
         }
     }
     Box(

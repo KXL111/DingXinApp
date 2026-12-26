@@ -51,5 +51,5 @@ fun formatEpochDayDotDate(epochDay: Long): String =
 
 fun formatEpochDayWithWeekday(epochDay: Long): String {
     val date = LocalDate.ofEpochDay(epochDay)
-    return "${date.format(dotDateFormatter)} · 周${weekdayShort(date.dayOfWeek)}"
+    return "${date.format(monthDayFormatter)}  周${weekdayShort(date.dayOfWeek)}"
 }

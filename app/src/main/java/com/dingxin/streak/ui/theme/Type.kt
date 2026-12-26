@@ -14,8 +14,8 @@ val DingXinTypography = Typography(
         letterSpacing = (-0.8).sp
     ),
     headlineSmall = TextStyle(
-        fontSize = 23.sp,
-        lineHeight = 29.sp,
+        fontSize = 27.sp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.4).sp
     ),

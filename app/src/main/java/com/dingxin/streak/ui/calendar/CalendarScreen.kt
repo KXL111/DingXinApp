@@ -140,8 +140,8 @@ fun CalendarScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -171,7 +171,7 @@ fun CalendarScreen(
         if (selectedItem == null) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = CardSurface,
                     border = BorderStroke(0.75.dp, HairlineCool),
                     modifier = Modifier.fillMaxWidth()
@@ -206,11 +206,7 @@ fun CalendarScreen(
                     val hc = HabitColor.fromKey(hItem.habit.colorKey)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (active) hc.softColor() else CardSurface,
-                        border = BorderStroke(
-                            0.75.dp,
-                            if (active) hc.accentColor().copy(alpha = 0.5f) else HairlineCool
-                        ),
+                        color = if (active) hc.accentColor() else Color.Transparent,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
@@ -219,20 +215,20 @@ fun CalendarScreen(
                             }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = habitIconVector(hItem.habit.iconKey),
                                 contentDescription = null,
-                                tint = if (active) hc.accentColor() else InkSecondary,
+                                tint = if (active) CardSurface else InkSecondary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = hItem.habit.name,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (active) hc.accentColor() else InkSecondary
+                                color = if (active) CardSurface else InkSecondary
                             )
                         }
                     }
@@ -247,7 +243,7 @@ fun CalendarScreen(
                 exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = CardSurface,
                     border = BorderStroke(0.75.dp, HairlineCool),
                     modifier = Modifier.fillMaxWidth()
@@ -305,7 +301,7 @@ fun CalendarScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.large,
                 color = CardSurface,
                 border = BorderStroke(0.75.dp, HairlineCool),
                 modifier = Modifier.fillMaxWidth()
@@ -435,7 +431,7 @@ private fun MonthCalendarCard(
     val canGoNext = yearMonth < maxMonth
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = CardSurface,
         border = BorderStroke(0.75.dp, HairlineCool),
         modifier = Modifier.fillMaxWidth()
@@ -459,7 +455,7 @@ private fun MonthCalendarCard(
                 ) {
                     Text(
                         text = "${yearMonth.year}年${yearMonth.monthValue}月",
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                         color = InkObsidian
                     )
                     if (yearMonth != maxMonth) {
@@ -512,7 +508,7 @@ private fun MonthCalendarCard(
             ) { (_, blanks, monthCells) ->
                 val totalSlots = blanks + monthCells.size
                 val rowCount = (totalSlots + 6) / 7
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (row in 0 until rowCount) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -579,7 +575,7 @@ private fun CalendarDayItem(
         VisualDayState.GRACE_RELAPSE -> GraceSlate
         VisualDayState.HARD_RELAPSE -> BreakCrimson
         VisualDayState.TODAY_PENDING -> InkObsidian
-        VisualDayState.BEFORE_START, VisualDayState.FUTURE -> InkMuted.copy(alpha = 0.76f)
+        VisualDayState.BEFORE_START, VisualDayState.FUTURE -> InkMuted.copy(alpha = 0.88f)
     }
     val borderColor = when {
         cell.isToday && cell.state != VisualDayState.CONFIRMED_HELD -> accent
@@ -605,7 +601,7 @@ private fun CalendarDayItem(
     ) {
         Text(
             text = "${cell.dayOfMonth}",
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.titleSmall.copy(
                 fontWeight = if (cell.isToday || cell.state == VisualDayState.CONFIRMED_HELD) {
                     FontWeight.SemiBold
                 } else {

@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -86,8 +85,8 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(
@@ -104,10 +103,11 @@ fun HomeScreen(
                         color = InkObsidian
                     )
                     if (uiState.habits.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
                         val count = uiState.todayRecordedCount
                         val total = uiState.habits.size
                         Text(
-                            text = if (count == total) "今日已全部记录 · $total 项" else "今日已记录 $count / $total",
+                            text = if (count == total) "今日已全部记录 · $total 项" else "今日已记 $count 项，剩余 ${total - count} 项",
                             style = MaterialTheme.typography.bodyMedium,
                             color = InkSecondary
                         )
@@ -115,16 +115,15 @@ fun HomeScreen(
                 }
                 if (uiState.habits.isNotEmpty()) Surface(
                     shape = CircleShape,
-                    color = CardSurface,
-                    border = BorderStroke(0.75.dp, HairlineCool),
-                    modifier = Modifier.size(44.dp)
+                    color = SlatePrimary,
+                    modifier = Modifier.size(48.dp)
                 ) {
                     IconButton(onClick = onAddHabit) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "新增",
-                            tint = SlatePrimary,
-                            modifier = Modifier.size(20.dp)
+                            tint = CardSurface,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -135,7 +134,7 @@ fun HomeScreen(
             val progress = animateFloatAsState(
                 uiState.todayRecordedCount.toFloat() / uiState.habits.size, tween(160), label = "today"
             )
-            Spacer(Modifier.fillMaxWidth().height(4.dp).drawBehind {
+            Spacer(Modifier.fillMaxWidth().height(3.dp).drawBehind {
                 val radius = CornerRadius(size.height / 2)
                 drawRoundRect(HairlineCool, cornerRadius = radius)
                 drawRoundRect(SlatePrimary, size = Size(size.width * progress.value, size.height), cornerRadius = radius)
@@ -184,39 +183,39 @@ private fun CheckInCard(
         label = "primaryScale"
     )
     val primaryContainer by animateColorAsState(
-        targetValue = if (isTodayHeld) soft else accent,
+        targetValue = if (isTodayHeld) accent else soft,
         animationSpec = tween(160),
         label = "primaryBg"
     )
     val primaryContent by animateColorAsState(
-        targetValue = if (isTodayHeld) accent else CardSurface,
+        targetValue = if (isTodayHeld) CardSurface else accent,
         animationSpec = tween(160),
         label = "primaryFg"
     )
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = CardSurface,
         border = BorderStroke(0.75.dp, HairlineCool),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CircleShape,
                     color = soft,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = habitIconVector(habit.iconKey),
                             contentDescription = null,
                             tint = accent,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -224,7 +223,7 @@ private fun CheckInCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = habit.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = InkObsidian,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -244,23 +243,24 @@ private fun CheckInCard(
                             VisualDayState.CONFIRMED_HELD -> accent
                             else -> InkSecondary
                         },
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "${stats.currentStreakDays}",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 22.sp,
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
                         color = when (stats.todayVisualState) {
                             VisualDayState.HARD_RELAPSE -> BreakCrimson
                             VisualDayState.GRACE_RELAPSE -> GraceSlate
-                            else -> InkObsidian
+                            else -> accent
                         }
                     )
                     Spacer(modifier = Modifier.width(2.dp))
@@ -268,12 +268,12 @@ private fun CheckInCard(
                         text = "天",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         color = InkMuted,
-                        modifier = Modifier.padding(bottom = 3.dp)
+                        modifier = Modifier.padding(top = 6.dp)
                     )
                 }
                 IconButton(
                     onClick = onEdit,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
@@ -284,7 +284,7 @@ private fun CheckInCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(20.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -300,7 +300,7 @@ private fun CheckInCard(
                         contentColor = primaryContent
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -326,7 +326,7 @@ private fun CheckInCard(
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(text = "已守住", style = MaterialTheme.typography.labelLarge)
                     } else {
-                        Text(text = if (isTodayRelapse) "改为守住" else "今日守住", style = MaterialTheme.typography.labelLarge)
+                        Text(text = if (isTodayRelapse) "改为守住" else "确认守住", style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -347,7 +347,7 @@ private fun CheckInCard(
 @Composable
 private fun EmptyCheckInCard(onAddHabit: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = CardSurface,
         border = BorderStroke(0.75.dp, HairlineCool),
         modifier = Modifier.fillMaxWidth()
@@ -358,7 +358,7 @@ private fun EmptyCheckInCard(onAddHabit: () -> Unit) {
         ) {
             Text(
                 text = "暂无打卡项目",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = InkObsidian
             )
             Spacer(modifier = Modifier.height(20.dp))
@@ -369,7 +369,7 @@ private fun EmptyCheckInCard(onAddHabit: () -> Unit) {
                     contentColor = CardSurface
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(10.dp)
+                shape = MaterialTheme.shapes.small
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,

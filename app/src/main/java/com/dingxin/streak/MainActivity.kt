@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -140,9 +139,6 @@ private fun DingXinAppRoot(viewModel: MainViewModel = viewModel()) {
                 translationX = if (!pagerState.isScrollInProgress && page == pagerState.currentPage) {
                     -tapOffset.value.coerceIn(-1f, 1f) * 14.dp.toPx()
                 } else 0f
-                compositingStrategy = if (pagerState.isScrollInProgress) {
-                    CompositingStrategy.Offscreen
-                } else CompositingStrategy.Auto
             }
             when (AppTab.entries[page]) {
                 AppTab.CHECK_IN -> HomeScreen(
